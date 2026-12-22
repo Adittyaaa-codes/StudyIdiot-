@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:;">
+  <title>StudyIdiot</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">StudyIdiot</span>
+      </div>
+
+      <nav class="main-nav" aria-label="Primary Views">
+        <button id="nav-timer" class="nav-pill active" type="button" data-view="timer">Timer</button>
+        <button id="nav-history" class="nav-pill" type="button" data-view="history">History</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button id="btn-theme" class="icon-btn" type="button" title="Toggle dark/light theme" aria-label="Toggle dark/light theme">
+          <span id="theme-label">Light</span>
+        </button>
+        <button id="btn-fullscreen" class="icon-btn" type="button" title="Toggle fullscreen" aria-label="Toggle fullscreen">
+          <span id="fullscreen-label">Fullscreen</span>
+        </button>
+      </div>
+    </header>
+
+    <div id="banner-warning" class="alert-banner warning hidden" role="alert">
+      <span id="banner-warning-text"></span>
+      <button id="btn-dismiss-warning" class="banner-btn" type="button">Dismiss</button>
+    </div>
+
+    <div id="banner-save-error" class="alert-banner error hidden" role="alert">
+      <span id="banner-save-error-text"></span>
+      <button id="btn-retry-save" class="banner-btn" type="button">Retry Save</button>
+    </div>
+
+    <main class="content-area">
+      <!-- TIMER SCREEN -->
+      <section id="view-timer" class="view active" aria-label="Timer Screen">
+        <div class="timer-card">
+          <div class="mode-tabs" role="tablist" aria-label="Timer Modes">
+            <button class="mode-tab active" type="button" role="tab" data-mode="timer" aria-selected="true">Timer</button>
+            <button class="mode-tab" type="button" role="tab" data-mode="pomodoro" aria-selected="false">Pomodoro</button>
+            <button class="mode-tab" type="button" role="tab" data-mode="stopwatch" aria-selected="false">Stopwatch</button>
+          </div>
+
+          <div class="subject-row">
+            <input
+              id="input-subject"
+              class="subject-input"
+              type="text"
+              maxlength="120"
+              placeholder="Subject or task (optional)"
+              aria-label="Subject or task name"
+            >
+          </div>
+
+          <div class="clock-stage">
+            <div id="phase-badge" class="phase-badge">Ready</div>
+            <div id="clock-display" class="clock-display" aria-live="off">25:00</div>
+            <div class="progress-track" aria-hidden="true">
+              <div id="progress-fill" class="progress-fill"></div>
+            </div>
+            <div id="pomodoro-status" class="pomodoro-status hidden"></div>
+          </div>
+
+          <!-- Timer Config -->
+          <div id="config-timer" class="mode-config">
+            <div class="duration-inputs">
+              <label class="num-field">
+                <span>Hours</span>
+                <input id="timer-hours" type="number" min="0" max="23" value="0">
+              </label>
+              <span class="colon-sep">:</span>
+              <label class="num-field">
+                <span>Minutes</span>
+                <input id="timer-minutes" type="number" min="0" max="59" value="25">
+              </label>
+              <span class="colon-sep">:</span>
+              <label class="num-field">
+                <span>Seconds</span>
+                <input id="timer-seconds" type="number" min="0" max="59" value="0">
+              </label>
+            </div>
+            <div class="preset-row" aria-label="Timer Presets">
+              <button class="preset-btn" type="button" data-minutes="15">15m</button>
+              <button class="preset-btn" type="button" data-minutes="25">25m</button>
+              <button class="preset-btn" type="button" data-minutes="45">45m</button>
+              <button class="preset-btn" type="button" data-minutes="60">1h</button>
+              <button class="preset-btn" type="button" data-minutes="120">2h</button>
+            </div>
+          </div>
+
+          <!-- Pomodoro Config -->
+          <div id="config-pomodoro" class="mode-config hidden">
+            <div class="pomodoro-grid">
+              <label class="num-field compact">
+                <span>Focus (min)</span>
+                <input id="pom-focus" type="number" min="1" max="180" value="25">
+              </label>
+              <label class="num-field compact">
+                <span>Break (min)</span>
+                <input id="pom-short" type="number" min="1" max="60" value="5">
+              </label>
+              <label class="num-field compact">
+                <span>Long Break</span>
+                <input id="pom-long" type="number" min="1" max="90" value="15">
+              </label>
+              <label class="num-field compact">
+                <span>Rounds</span>
+                <input id="pom-rounds" type="number" min="1" max="12" value="4">
+              </label>
+            </div>
+          </div>
+
+          <!-- Stopwatch Config -->
+          <div id="config-stopwatch" class="mode-config hidden">
+            <p class="mode-hint">Counts active focus time upward from zero.</p>
+          </div>
+
+          <!-- Controls -->
+          <div class="control-row">
+            <button id="btn-start" class="btn btn-primary" type="button">Start</button>
+            <button id="btn-pause" class="btn btn-secondary hidden" type="button">Pause</button>
+            <button id="btn-resume" class="btn btn-primary hidden" type="button">Resume</button>
+            <button id="btn-finish" class="btn btn-accent hidden" type="button">Finish &amp; Save</button>
+            <button id="btn-reset" class="btn btn-ghost hidden" type="button">Reset</button>
+          </div>
+
+          <div class="timer-footer">
+            <label class="inline-select">
+              <span>Alarm</span>
+              <select id="select-alarm">
+                <option value="chime">Chime</option>
+                <option value="bell">Bell</option>
+                <option value="digital">Digital</option>
+                <option value="off">Off</option>
+              </select>
+            </label>
+            <div class="today-pill">
+              <span class="today-label">Today's Focus</span>
+              <strong id="timer-today-total">0m</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- HISTORY SCREEN -->
+      <section id="view-history" class="view hidden" aria-label="History Screen">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">Today</span>
+            <strong id="stat-today" class="stat-value">0m</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">This Week</span>
+            <strong id="stat-week" class="stat-value">0m</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">This Month</span>
+            <strong id="stat-month" class="stat-value">0m</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">All Time</span>
+            <strong id="stat-all" class="stat-value">0m</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Current Streak</span>
+            <strong id="stat-current-streak" class="stat-value">0d</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Longest Streak</span>
+            <strong id="stat-longest-streak" class="stat-value">0d</strong>
+          </div>
+        </div>
+
+        <div class="panel heatmap-panel">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2>Study Activity</h2>
+              <select id="select-year" class="year-select" aria-label="Select year"></select>
+            </div>
+            <div class="heatmap-legend" aria-label="Heatmap color scale">
+              <span>Less</span>
+              <span class="legend-cell level-0" title="0h (No study)"></span>
+              <span class="legend-cell level-1" title="> 0 to under 4h"></span>
+              <span class="legend-cell level-2" title="4h to under 8h"></span>
+              <span class="legend-cell level-3" title="8h to under 12h"></span>
+              <span class="legend-cell level-4" title="12h or more"></span>
+              <span>More</span>
+            </div>
+          </div>
+
+          <div class="heatmap-scroll">
+            <div id="heatmap-container" class="heatmap-wrapper"></div>
+          </div>
+          <div class="legend-notes">
+            <span>L0: 0h</span>
+            <span>L1: &lt;4h</span>
+            <span>L2: 4–8h</span>
+            <span>L3: 8–12h</span>
+            <span>L4: 12h+</span>
+          </div>
+        </div>
+
+        <div class="panel sessions-panel">
+          <div class="panel-header">
+            <div>
+              <h2 id="selected-day-heading">Sessions</h2>
+              <p id="selected-day-summary" class="muted-sub"></p>
+            </div>
+            <div class="panel-actions">
+              <button id="btn-add-session" class="btn btn-secondary btn-sm" type="button">+ Add Session</button>
+              <button id="btn-export-csv" class="btn btn-ghost btn-sm" type="button">Export CSV</button>
+            </div>
+          </div>
+          <div id="sessions-list" class="sessions-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Heatmap Hover Tooltip -->
+  <div id="heatmap-tooltip" class="heatmap-tooltip hidden" role="tooltip"></div>
+
+  <!-- Toast Notice -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Confirm Reset Modal -->
+  <div id="modal-reset" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-reset-title">
+    <div class="modal-card">
+      <h3 id="modal-reset-title">Discard Session?</h3>
+      <p>Resetting discards your current active session without saving it.</p>
+      <div class="modal-actions">
+        <button id="btn-reset-cancel" class="btn btn-ghost" type="button">Cancel</button>
+        <button id="btn-reset-confirm" class="btn btn-danger" type="button">Discard &amp; Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unexpected Gap Modal -->
+  <div id="modal-gap" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-gap-title">
+    <div class="modal-card">
+      <h3 id="modal-gap-title">Unrecorded Gap Detected</h3>
+      <p id="modal-gap-message">
+        The computer slept or StudyIdiot closed unexpectedly while your timer was running.
+      </p>
+      <p class="muted-sub">Choose whether to include that elapsed time or pause before the gap.</p>
+      <div class="modal-actions">
+        <button id="btn-gap-discard" class="btn btn-secondary" type="button">Do Not Count Gap</button>
+        <button id="btn-gap-count" class="btn btn-primary" type="button">Count Gap</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manual Add / Edit Session Modal -->
+  <div id="modal-session" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-session-title">
+    <div class="modal-card">
+      <h3 id="modal-session-title">Add Study Session</h3>
+      <form id="form-session" class="session-form">
+        <input id="session-edit-id" type="hidden">
+        <label class="form-field">
+          <span>Date</span>
+          <input id="session-date" type="date" required>
+        </label>
+        <div class="form-row-2">
+          <label class="form-field">
+            <span>Start Time</span>
+            <input id="session-start" type="time" required>
+          </label>
+          <label class="form-field">
+            <span>End Time</span>
+            <input id="session-end" type="time" required>
+          </label>
+        </div>
+        <div class="form-row-2">
+          <label class="form-field">
+            <span>Mode</span>
+            <select id="session-mode">
+              <option value="manual">Manual</option>
+              <option value="timer">Timer</option>
+              <option value="pomodoro">Pomodoro</option>
+              <option value="stopwatch">Stopwatch</option>
+            </select>
+          </label>
+          <label class="form-field">
+            <span>Subject</span>
+            <input id="session-subject" type="text" maxlength="120" placeholder="Optional">
+          </label>
+        </div>
+        <p id="session-form-error" class="form-error hidden"></p>
+        <div class="modal-actions">
+          <button id="btn-session-cancel" class="btn btn-ghost" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Save Session</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="../shared/time-logic.js"></script>
+  <script src="audio.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
