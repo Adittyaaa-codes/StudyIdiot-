@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('studyAPI', {
   resumeSession: () => ipcRenderer.invoke('timer:resume'),
   resetSession: () => ipcRenderer.invoke('timer:reset'),
   finishSession: () => ipcRenderer.invoke('timer:finish'),
+  startQuickBreak: (breakMinutes) => ipcRenderer.invoke('timer:startQuickBreak', breakMinutes),
+  endQuickBreak: () => ipcRenderer.invoke('timer:endQuickBreak'),
   resolveGap: (decision) => ipcRenderer.invoke('timer:resolveGap', decision),
 
   updateSettings: (settingsPatch) => ipcRenderer.invoke('settings:update', settingsPatch),

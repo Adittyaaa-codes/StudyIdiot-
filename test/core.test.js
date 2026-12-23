@@ -307,3 +307,117 @@ test('Heatmap grid renders full year weeks with month labels and CSV export esca
   assert.match(csv, /"Algorithms, ""DP"" & Graphs"/);
 });
 
+test('Quick break pauses study timer, freezes study time, and never counts break time', () => {
+  const t0 = localTimeMs(2026, 12, 22, 15, 0, 0);
+  let state = {
+    sessionId: 'qb-1',
+    mode: 'timer',
+    phase: 'focus',
+    status: 'running',
+    targetDurationMs: 45 * 60 * 1000,
+    segments: [],
+    currentRunStartMs: t0,
+    lastHeartbeatMs: t0
+  };
+
+  // Study for 12 minutes, then start a 10m quick break
+  const breakStart = t0 + 12 * 60 * 1000;
+  state = logic.startQuickBreak(state, 10, breakStart);
+  assert.equal(state.status, 'paused');
+  assert.ok(state.quickBreak);
+  assert.equal(state.quickBreak.durationMs, 10 * 60 * 1000);
+  assert.equal(state.quickBreak.endsAtMs, breakStart + 10 * 60 * 1000);
+
+  // 4 minutes into break: study time stays frozen at 12m (33m remaining), break has 6m left
+  const duringBreak = breakStart + 4 * 60 * 1000;
+  assert.equal(logic.computeActiveElapsedMs(state, duringBreak), 12 * 60 * 1000);
+  assert.equal(logic.computeRemainingMs(state, duringBreak), 33 * 60 * 1000);
+  assert.equal(logic.computeQuickBreakRemainingMs(state, duringBreak), 6 * 60 * 1000);
+
+  // Finish & Save during break records only the 12m study segment
+  const segsDuringBreak = logic.finalizeActiveSegments(state, duringBreak);
+  assert.equal(logic.sumSegmentsMs(segsDuringBreak), 12 * 60 * 1000);
+
+  // Ending break early at 4m resumes study timer from that timestamp
+  const endedEarly = logic.endQuickBreak(state, duringBreak);
+  assert.equal(endedEarly.quickBreak, undefined);
+  assert.equal(endedEarly.status, 'running');
+  assert.equal(endedEarly.currentRunStartMs, duringBreak);
+  assert.equal(logic.computeActiveElapsedMs(endedEarly, duringBreak + 3 * 60 * 1000), 15 * 60 * 1000);
+});
+
+test('Quick break crossing local midnight excludes break and splits study across days', () => {
+  const start = localTimeMs(2026, 12, 22, 23, 40, 0);
+  let state = {
+    sessionId: 'qb-midnight',
+    mode: 'timer',
+    phase: 'focus',
+    status: 'running',
+    targetDurationMs: 60 * 60 * 1000,
+    segments: [],
+    currentRunStartMs: start,
+    lastHeartbeatMs: start
+  };
+
+  // Study 23:40 -> 23:55 (15m on Dec 22), then 10m break (23:55 -> 00:05)
+  const breakStart = localTimeMs(2026, 12, 22, 23, 55, 0);
+  state = logic.startQuickBreak(state, 10, breakStart);
+
+  // Break ends at 00:05 on Dec 23 -> resume from endsAtMs
+  const breakEnd = state.quickBreak.endsAtMs;
+  assert.equal(breakEnd, localTimeMs(2026, 12, 23, 0, 5, 0));
+  state = logic.endQuickBreak(state, breakEnd);
+
+  // Study 00:05 -> 00:25 (20m on Dec 23)
+  const finishMs = localTimeMs(2026, 12, 23, 0, 25, 0);
+  const segments = logic.finalizeActiveSegments(state, finishMs);
+  const records = logic.buildSavedSessionRecords({
+    sourceSessionId: state.sessionId,
+    mode: state.mode,
+    subject: 'Midnight Break',
+    segments
+  });
+
+  assert.equal(records.length, 2);
+  assert.equal(records[0].dateKey, '2026-12-22');
+  assert.equal(records[0].durationSeconds, 15 * 60);
+  assert.equal(records[1].dateKey, '2026-12-23');
+  assert.equal(records[1].durationSeconds, 20 * 60);
+});
+
+test('Restart after quick break ended resumes from break end and prompts on >5m gap', () => {
+  const t0 = localTimeMs(2026, 12, 22, 18, 0, 0);
+  let state = {
+    sessionId: 'qb-gap',
+    mode: 'timer',
+    phase: 'focus',
+    status: 'running',
+    targetDurationMs: 60 * 60 * 1000,
+    segments: [],
+    currentRunStartMs: t0,
+    lastHeartbeatMs: t0
+  };
+
+  const breakStart = t0 + 10 * 60 * 1000;
+  state = logic.startQuickBreak(state, 5, breakStart);
+  const breakEnd = state.quickBreak.endsAtMs; // 18:15
+
+  // Restart at 18:23 (8 minutes after break ended -> > 5 minutes)
+  const restartNow = breakEnd + 8 * 60 * 1000;
+  const resumed = logic.endQuickBreak(state, breakEnd);
+  const gap = logic.detectUnexpectedGap(resumed, restartNow);
+  assert.equal(gap.hasGap, true);
+  assert.equal(gap.gapMs, 8 * 60 * 1000);
+
+  // Discarding gap pauses at breakEnd (10m study elapsed, 0m after break)
+  const discarded = logic.resolveUnexpectedGap(resumed, 'discard', restartNow);
+  assert.equal(discarded.status, 'paused');
+  assert.equal(logic.computeActiveElapsedMs(discarded, restartNow), 10 * 60 * 1000);
+
+  // Counting gap keeps running from breakEnd (10m + 8m = 18m elapsed)
+  const counted = logic.resolveUnexpectedGap(resumed, 'count', restartNow);
+  assert.equal(counted.status, 'running');
+  assert.equal(logic.computeActiveElapsedMs(counted, restartNow), 18 * 60 * 1000);
+});
+
+

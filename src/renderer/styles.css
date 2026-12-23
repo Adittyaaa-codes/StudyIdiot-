@@ -410,10 +410,15 @@ select {
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
 
-.preset-btn:hover {
+.preset-btn:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--accent);
   background: var(--accent-soft);
+}
+
+.preset-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .pomodoro-grid {

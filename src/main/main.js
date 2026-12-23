@@ -217,11 +217,58 @@ function completeActiveSessionAt(completionMs) {
   }
 }
 
+function completeQuickBreak(nowMs, notifyUser = true) {
+  const active = store.activeSession;
+  if (!active || !active.quickBreak) return;
+
+  const breakEndMs = active.quickBreak.endsAtMs;
+  const resumed = logic.endQuickBreak(active, breakEndMs);
+  const gapInfo = logic.detectUnexpectedGap(resumed, nowMs);
+
+  if (gapInfo.hasGap) {
+    store.activeSession = resumed;
+    pendingGap = gapInfo;
+    persistStore(true);
+    broadcastState();
+    return;
+  }
+
+  resumed.lastHeartbeatMs = nowMs;
+  store.activeSession = resumed;
+
+  const targetEndMs = logic.computeTargetEndTimeMs(resumed);
+  if (targetEndMs !== null && nowMs >= targetEndMs) {
+    completeActiveSessionAt(targetEndMs);
+    return;
+  }
+
+  persistStore(true);
+  if (notifyUser) {
+    showDesktopNotification(
+      'StudyIdiot — Break Complete',
+      'Resuming your study timer.'
+    );
+    triggerAlarm(store.settings.alarmSound, 'quick-break-complete');
+  }
+  broadcastState();
+}
+
 function checkTimerAndGaps() {
   if (!store || !store.activeSession) return;
   if (pendingGap) return;
 
   const active = store.activeSession;
+  if (active.quickBreak) {
+    const now = Date.now();
+    if (now >= active.quickBreak.endsAtMs) {
+      completeQuickBreak(now, true);
+    } else {
+      active.quickBreak.lastHeartbeatMs = now;
+      persistStore(false);
+    }
+    return;
+  }
+
   if (active.status !== 'running') return;
 
   const now = Date.now();
@@ -378,7 +425,15 @@ app.whenReady().then(() => {
   loadWarning = loaded.warning;
   blockedOverwrite = loaded.blockedOverwrite;
 
-  if (store.activeSession && store.activeSession.status === 'running') {
+  if (store.activeSession && store.activeSession.quickBreak) {
+    const now = Date.now();
+    if (now < store.activeSession.quickBreak.endsAtMs) {
+      store.activeSession.quickBreak.lastHeartbeatMs = now;
+      persistStore(true);
+    } else {
+      completeQuickBreak(now, false);
+    }
+  } else if (store.activeSession && store.activeSession.status === 'running') {
     const now = Date.now();
     const gapInfo = logic.detectUnexpectedGap(store.activeSession, now);
     if (gapInfo.hasGap) {
@@ -550,6 +605,35 @@ function registerIpcHandlers() {
     persistStore(true);
     broadcastState();
     return { state: getPublicState(), ...outcome };
+  });
+
+  ipcMain.handle('timer:startQuickBreak', (_event, breakMinutes) => {
+    if (
+      !store.activeSession ||
+      store.activeSession.mode !== 'timer' ||
+      store.activeSession.status !== 'running' ||
+      store.activeSession.quickBreak
+    ) {
+      return getPublicState();
+    }
+    const mins = Number(breakMinutes);
+    if (![5, 10, 15].includes(mins)) {
+      return getPublicState();
+    }
+    store.activeSession = logic.startQuickBreak(store.activeSession, mins, Date.now());
+    persistStore(true);
+    broadcastState();
+    return getPublicState();
+  });
+
+  ipcMain.handle('timer:endQuickBreak', () => {
+    if (!store.activeSession || !store.activeSession.quickBreak) {
+      return getPublicState();
+    }
+    store.activeSession = logic.endQuickBreak(store.activeSession, Date.now());
+    persistStore(true);
+    broadcastState();
+    return getPublicState();
   });
 
   ipcMain.handle('timer:resolveGap', (_event, decision) => {

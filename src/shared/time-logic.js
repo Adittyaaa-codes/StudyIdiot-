@@ -149,6 +149,40 @@
     };
   }
 
+  function startQuickBreak(activeState, breakMinutes, nowMs) {
+    if (
+      !activeState ||
+      activeState.mode !== 'timer' ||
+      activeState.status !== 'running' ||
+      activeState.quickBreak
+    ) {
+      return activeState;
+    }
+    const durationMs = Math.max(1, Number(breakMinutes) || 0) * 60 * 1000;
+    const paused = pauseActiveSession(activeState, nowMs);
+    return {
+      ...paused,
+      quickBreak: {
+        durationMs,
+        startedAtMs: nowMs,
+        endsAtMs: nowMs + durationMs,
+        lastHeartbeatMs: nowMs
+      }
+    };
+  }
+
+  function endQuickBreak(activeState, resumeAtMs) {
+    if (!activeState || !activeState.quickBreak) return activeState;
+    const next = { ...activeState };
+    delete next.quickBreak;
+    return resumeActiveSession(next, resumeAtMs);
+  }
+
+  function computeQuickBreakRemainingMs(activeState, nowMs) {
+    if (!activeState || !activeState.quickBreak) return null;
+    return Math.max(0, activeState.quickBreak.endsAtMs - nowMs);
+  }
+
   function detectUnexpectedGap(activeState, nowMs, thresholdMs = GAP_THRESHOLD_MS) {
     if (!activeState || activeState.status !== 'running') {
       return { hasGap: false, gapMs: 0 };
@@ -565,6 +599,9 @@
     computeTargetEndTimeMs,
     pauseActiveSession,
     resumeActiveSession,
+    startQuickBreak,
+    endQuickBreak,
+    computeQuickBreakRemainingMs,
     detectUnexpectedGap,
     resolveUnexpectedGap,
     finalizeActiveSegments,

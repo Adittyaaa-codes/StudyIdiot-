@@ -53,8 +53,11 @@
     btnStart: document.getElementById('btn-start'),
     btnPause: document.getElementById('btn-pause'),
     btnResume: document.getElementById('btn-resume'),
+    btnEndBreak: document.getElementById('btn-end-break'),
     btnFinish: document.getElementById('btn-finish'),
     btnReset: document.getElementById('btn-reset'),
+    quickBreakRow: document.getElementById('quick-break-row'),
+    quickBreakBtns: Array.from(document.querySelectorAll('.quick-break-btn')),
     selectAlarm: document.getElementById('select-alarm'),
     timerTodayTotal: document.getElementById('timer-today-total'),
 
@@ -199,11 +202,24 @@
     }
     els.inputSubject.disabled = Boolean(active);
 
+    const inQuickBreak = Boolean(active && active.quickBreak);
     els.btnStart.classList.toggle('hidden', Boolean(active));
-    els.btnPause.classList.toggle('hidden', !active || active.status !== 'running');
-    els.btnResume.classList.toggle('hidden', !active || active.status !== 'paused');
+    els.btnPause.classList.toggle('hidden', !active || active.status !== 'running' || inQuickBreak);
+    els.btnResume.classList.toggle('hidden', !active || active.status !== 'paused' || inQuickBreak);
+    els.btnEndBreak.classList.toggle('hidden', !inQuickBreak);
     els.btnFinish.classList.toggle('hidden', !active);
     els.btnReset.classList.toggle('hidden', !active);
+
+    els.quickBreakRow.classList.toggle('hidden', selectedMode !== 'timer');
+    const canTakeBreak = Boolean(
+      active &&
+      active.mode === 'timer' &&
+      active.status === 'running' &&
+      !active.quickBreak
+    );
+    for (const btn of els.quickBreakBtns) {
+      btn.disabled = !canTakeBreak;
+    }
   }
 
   function renderClock() {
@@ -257,6 +273,19 @@
           els.pomodoroStatus.textContent = active.phase === 'focus'
             ? 'Break starts automatically when this focus round ends.'
             : 'Next focus round will wait for you to press Start.';
+          els.pomodoroStatus.classList.remove('hidden');
+        } else if (active.mode === 'timer' && active.quickBreak) {
+          const qb = active.quickBreak;
+          const breakRemainingMs = logic.computeQuickBreakRemainingMs(active, nowMs) || 0;
+          const studyRemainingMs = logic.computeRemainingMs(active, qb.startedAtMs) || 0;
+          const studyText = logic.formatDurationClock(studyRemainingMs, active.targetDurationMs >= 3600000);
+          displayText = logic.formatDurationClock(breakRemainingMs, false);
+          progressPct = Math.min(100, Math.max(0, ((qb.durationMs - breakRemainingMs) / qb.durationMs) * 100));
+          badgeText = 'Quick Break';
+          badgeClass += ' break';
+          fillBreak = true;
+          titleText = `${displayText} Break — StudyIdiot`;
+          els.pomodoroStatus.textContent = `Study timer paused at ${studyText} remaining`;
           els.pomodoroStatus.classList.remove('hidden');
         } else {
           badgeText = active.status === 'paused' ? 'Paused' : 'Focus Timer';
@@ -649,6 +678,13 @@
 
     els.btnPause.addEventListener('click', () => api.pauseSession());
     els.btnResume.addEventListener('click', () => api.resumeSession());
+    els.btnEndBreak.addEventListener('click', () => api.endQuickBreak());
+
+    for (const btn of els.quickBreakBtns) {
+      btn.addEventListener('click', () => {
+        api.startQuickBreak(Number(btn.dataset.breakMinutes));
+      });
+    }
 
     els.btnReset.addEventListener('click', () => {
       els.modalReset.classList.remove('hidden');
